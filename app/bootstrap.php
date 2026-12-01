@@ -61,6 +61,34 @@ function postString(string $key): string
     return is_string($value) ? $value : '';
 }
 
+/**
+ * @return array{error: string|null, amountCents: int|null}
+ */
+function validateExpenseInput(string $description, string $amount, string $spentOn): array
+{
+    if ($description === '' || mb_strlen($description) > 200) {
+        return ['error' => 'Opis jest wymagany i może mieć maksymalnie 200 znaków.', 'amountCents' => null];
+    }
+
+    if (!preg_match('/^\d{1,8}(?:[.,]\d{1,2})?$/D', $amount)) {
+        return ['error' => 'Podaj kwotę większą od 0, maksymalnie 99 999 999,99.', 'amountCents' => null];
+    }
+
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $spentOn)
+        || !checkdate((int) substr($spentOn, 5, 2), (int) substr($spentOn, 8, 2), (int) substr($spentOn, 0, 4))) {
+        return ['error' => 'Podaj prawidłową datę wydatku.', 'amountCents' => null];
+    }
+
+    $normalizedAmount = str_replace(',', '.', $amount);
+    [$whole, $fraction] = array_pad(explode('.', $normalizedAmount, 2), 2, '0');
+    $amountCents = ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
+    if ($amountCents < 1) {
+        return ['error' => 'Kwota musi być większa od 0.', 'amountCents' => null];
+    }
+
+    return ['error' => null, 'amountCents' => $amountCents];
+}
+
 function csrfToken(): string
 {
     if (!isset($_SESSION['csrf_token'])) {

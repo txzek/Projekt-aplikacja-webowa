@@ -16,6 +16,7 @@ if ($userId !== null) {
 }
 
 $error = null;
+$editExpenseId = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken()) {
         http_response_code(400);
@@ -81,33 +82,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $description = trim(postString('description'));
             $amount = trim(postString('amount'));
             $spentOn = trim(postString('spent_on'));
+            $validation = validateExpenseInput($description, $amount, $spentOn);
 
-            if ($description === '' || mb_strlen($description) > 200) {
-                $error = 'Opis jest wymagany i może mieć maksymalnie 200 znaków.';
-            } elseif (!preg_match('/^\d{1,8}(?:[.,]\d{1,2})?$/D', $amount)) {
-                $error = 'Podaj kwotę większą od 0, maksymalnie 99 999 999,99.';
-            } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $spentOn)
-                || !checkdate((int) substr($spentOn, 5, 2), (int) substr($spentOn, 8, 2), (int) substr($spentOn, 0, 4))) {
-                $error = 'Podaj prawidłową datę wydatku.';
+            if ($validation['error'] !== null) {
+                $error = $validation['error'];
             } else {
-                $normalizedAmount = str_replace(',', '.', $amount);
-                [$whole, $fraction] = array_pad(explode('.', $normalizedAmount, 2), 2, '0');
-                $amountCents = ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
-                if ($amountCents < 1) {
-                    $error = 'Kwota musi być większa od 0.';
+                $statement = $db->prepare(
+                    'INSERT INTO expenses (user_id, description, amount_cents, spent_on)
+                     VALUES (:user_id, :description, :amount_cents, :spent_on)'
+                );
+                $statement->execute([
+                    'user_id' => $userId,
+                    'description' => $description,
+                    'amount_cents' => $validation['amountCents'],
+                    'spent_on' => $spentOn,
+                ]);
+                setFlash('Wydatek został dodany.');
+                redirect();
+            }
+        } elseif ($action === 'update_expense' && $userId !== null) {
+            $expenseId = filter_var($_POST['expense_id'] ?? null, FILTER_VALIDATE_INT);
+            if (!$expenseId || $expenseId < 1) {
+                $error = 'Nieprawidłowy wydatek.';
+            } else {
+                $editExpenseId = $expenseId;
+                $statement = $db->prepare(
+                    'SELECT is_reimbursed FROM expenses WHERE id = :id AND user_id = :user_id'
+                );
+                $statement->execute(['id' => $expenseId, 'user_id' => $userId]);
+                $expense = $statement->fetch();
+
+                if (!$expense) {
+                    $error = 'Nie znaleziono tego wydatku lub nie masz uprawnień do jego edycji.';
+                } elseif ((int) $expense['is_reimbursed'] === 1) {
+                    $error = 'Nie można edytować rozliczonego wydatku. Dotychczasowe dane pozostały bez zmian.';
                 } else {
-                    $statement = $db->prepare(
-                        'INSERT INTO expenses (user_id, description, amount_cents, spent_on)
-                         VALUES (:user_id, :description, :amount_cents, :spent_on)'
-                    );
-                    $statement->execute([
-                        'user_id' => $userId,
-                        'description' => $description,
-                        'amount_cents' => $amountCents,
-                        'spent_on' => $spentOn,
-                    ]);
-                    setFlash('Wydatek został dodany.');
-                    redirect();
+                    $description = trim(postString('description'));
+                    $amount = trim(postString('amount'));
+                    $spentOn = trim(postString('spent_on'));
+
+                    $validation = validateExpenseInput($description, $amount, $spentOn);
+                    if ($validation['error'] !== null) {
+                        $error = $validation['error'];
+                    } else {
+                        $statement = $db->prepare(
+                            'UPDATE expenses
+                             SET description = :description, amount_cents = :amount_cents, spent_on = :spent_on
+                             WHERE id = :id AND user_id = :user_id AND is_reimbursed = 0'
+                        );
+                        $statement->execute([
+                            'description' => $description,
+                            'amount_cents' => $validation['amountCents'],
+                            'spent_on' => $spentOn,
+                            'id' => $expenseId,
+                            'user_id' => $userId,
+                        ]);
+
+                        if ($statement->rowCount() === 0) {
+                            $error = 'Nie udało się zapisać zmian. Wydatek mógł zostać rozliczony.';
+                        } else {
+                            setFlash('Zmiany w wydatku zostały zapisane.');
+                            redirect();
+                        }
+                    }
                 }
             }
         } elseif ($action === 'reimburse_expense' && $userId !== null) {
@@ -432,6 +469,30 @@ $userInitial = $user ? mb_strtoupper(mb_substr($user['name'], 0, 1)) : '';
                                         </button>
                                     </form>
                                 </div>
+                                <details class="expense-edit" <?= $error !== null && $editExpenseId === (int) $expense['id'] ? 'open' : '' ?>>
+                                    <summary>Edytuj wydatek</summary>
+                                    <form method="post" class="expense-edit-form">
+                                        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                        <input type="hidden" name="action" value="update_expense">
+                                        <input type="hidden" name="expense_id" value="<?= (int) $expense['id'] ?>">
+                                        <?php if ((int) $expense['is_reimbursed'] === 1): ?>
+                                            <p class="expense-edit-note">Rozliczonego wydatku nie można edytować.</p>
+                                        <?php endif; ?>
+                                        <div class="field">
+                                            <label for="edit-description-<?= (int) $expense['id'] ?>">Opis</label>
+                                            <input id="edit-description-<?= (int) $expense['id'] ?>" name="description" type="text" maxlength="200" value="<?= h($error !== null && $editExpenseId === (int) $expense['id'] ? postString('description') : $expense['description']) ?>" required>
+                                        </div>
+                                        <div class="field">
+                                            <label for="edit-amount-<?= (int) $expense['id'] ?>">Kwota (PLN)</label>
+                                            <input id="edit-amount-<?= (int) $expense['id'] ?>" name="amount" type="number" min="0.01" max="99999999.99" step="0.01" value="<?= h($error !== null && $editExpenseId === (int) $expense['id'] ? postString('amount') : number_format((int) $expense['amount_cents'] / 100, 2, '.', '')) ?>" required>
+                                        </div>
+                                        <div class="field">
+                                            <label for="edit-date-<?= (int) $expense['id'] ?>">Data</label>
+                                            <input id="edit-date-<?= (int) $expense['id'] ?>" name="spent_on" type="date" value="<?= h($error !== null && $editExpenseId === (int) $expense['id'] ? postString('spent_on') : $expense['spent_on']) ?>" required>
+                                        </div>
+                                        <button class="button button-green" type="submit">Zapisz zmiany</button>
+                                    </form>
+                                </details>
                             </article>
                         <?php endforeach; ?>
                     </div>

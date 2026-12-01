@@ -11,6 +11,7 @@ Aplikacja umożliwia zarządzanie wydatkami firmy. Pracownicy dodają wydatki, a
 ## Planowane funkcje
 - Rejestracja i logowanie.
 - Dodawanie, edytowanie i usuwanie wydatków.
+- Oznaczanie wydatków jako rozliczone; rozliczonych wydatków nie można edytować.
 - Zatwierdzanie wydatków przez administratora.
 - Statystyki i wykresy wydatków.
 - Kontrola budżetu firmy.
