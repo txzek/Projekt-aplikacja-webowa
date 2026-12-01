@@ -110,6 +110,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     redirect();
                 }
             }
+        } elseif ($action === 'reimburse_expense' && $userId !== null) {
+            $expenseId = filter_var($_POST['expense_id'] ?? null, FILTER_VALIDATE_INT);
+            if (!$expenseId || $expenseId < 1) {
+                $error = 'Nieprawidłowy wydatek.';
+            } else {
+                $statement = $db->prepare(
+                    'SELECT is_reimbursed FROM expenses WHERE id = :id AND user_id = :user_id'
+                );
+                $statement->execute(['id' => $expenseId, 'user_id' => $userId]);
+                $expense = $statement->fetch();
+
+                if (!$expense) {
+                    $error = 'Nie znaleziono tego wydatku.';
+                } elseif ((int) $expense['is_reimbursed'] === 1) {
+                    $error = 'Ten wydatek jest już oznaczony jako rozliczony.';
+                } else {
+                    $statement = $db->prepare(
+                        'UPDATE expenses SET is_reimbursed = 1
+                         WHERE id = :id AND user_id = :user_id AND is_reimbursed = 0'
+                    );
+                    $statement->execute(['id' => $expenseId, 'user_id' => $userId]);
+
+                    if ($statement->rowCount() === 0) {
+                        $error = 'Nie udało się rozliczyć wydatku. Odśwież listę i spróbuj ponownie.';
+                    } else {
+                        setFlash('Wydatek został oznaczony jako rozliczony.');
+                        redirect();
+                    }
+                }
+            }
         } elseif ($action === 'delete_expense' && $userId !== null) {
             $expenseId = filter_var($_POST['expense_id'] ?? null, FILTER_VALIDATE_INT);
             if (!$expenseId || $expenseId < 1) {
@@ -137,7 +167,7 @@ $expenses = [];
 $totalCents = 0;
 if ($userId !== null) {
     $statement = $db->prepare(
-        'SELECT id, description, amount_cents, spent_on FROM expenses
+        'SELECT id, description, amount_cents, spent_on, is_reimbursed FROM expenses
          WHERE user_id = :user_id ORDER BY spent_on DESC, id DESC'
     );
     $statement->execute(['user_id' => $userId]);
@@ -376,17 +406,32 @@ $userInitial = $user ? mb_strtoupper(mb_substr($user['name'], 0, 1)) : '';
                                 <div class="expense-description">
                                     <h3><?= h($expense['description']) ?></h3>
                                     <span>Wydatek firmowy</span>
+                                    <span class="expense-status <?= (int) $expense['is_reimbursed'] === 1 ? 'expense-status-reimbursed' : 'expense-status-pending' ?>">
+                                        <?= (int) $expense['is_reimbursed'] === 1 ? 'Rozliczony' : 'Do rozliczenia' ?>
+                                    </span>
                                 </div>
                                 <time datetime="<?= h($expense['spent_on']) ?>"><?= h(date('d.m.Y', strtotime($expense['spent_on']))) ?></time>
                                 <strong class="expense-amount"><?= number_format((int) $expense['amount_cents'] / 100, 2, ',', ' ') ?> zł</strong>
-                                <form method="post" class="delete-form">
-                                    <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-                                    <input type="hidden" name="action" value="delete_expense">
-                                    <input type="hidden" name="expense_id" value="<?= (int) $expense['id'] ?>">
-                                    <button class="delete-button" type="submit" aria-label="Usuń wydatek: <?= h($expense['description']) ?>" title="Usuń wydatek">
-                                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                    </button>
-                                </form>
+                                <div class="expense-actions">
+                                    <?php if ((int) $expense['is_reimbursed'] === 0): ?>
+                                        <form method="post" class="inline-action-form">
+                                            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                            <input type="hidden" name="action" value="reimburse_expense">
+                                            <input type="hidden" name="expense_id" value="<?= (int) $expense['id'] ?>">
+                                            <button class="reimburse-button" type="submit" aria-label="Oznacz jako rozliczony: <?= h($expense['description']) ?>" title="Oznacz jako rozliczony">
+                                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <form method="post" class="delete-form">
+                                        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                        <input type="hidden" name="action" value="delete_expense">
+                                        <input type="hidden" name="expense_id" value="<?= (int) $expense['id'] ?>">
+                                        <button class="delete-button" type="submit" aria-label="Usuń wydatek: <?= h($expense['description']) ?>" title="Usuń wydatek">
+                                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                        </button>
+                                    </form>
+                                </div>
                             </article>
                         <?php endforeach; ?>
                     </div>

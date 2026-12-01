@@ -42,6 +42,13 @@ $db->exec(
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )'
 );
+$expenseColumns = $db->query('PRAGMA table_info(expenses)')->fetchAll(PDO::FETCH_COLUMN, 1);
+if (!in_array('is_reimbursed', $expenseColumns, true)) {
+    $db->exec(
+        'ALTER TABLE expenses
+         ADD COLUMN is_reimbursed INTEGER NOT NULL DEFAULT 0 CHECK (is_reimbursed IN (0, 1))'
+    );
+}
 
 function h(string $value): string
 {

@@ -226,7 +226,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .field input::placeholder { color: #b0b4ad; }
 .field input:focus { border-color: #708d72; background: #fff; box-shadow: 0 0 0 3px rgba(91, 128, 93, .12); }
-.field input:focus-visible, .button:focus-visible, .logout-button:focus-visible, .delete-button:focus-visible { outline: 3px solid rgba(94, 132, 95, .25); outline-offset: 2px; }
+.field input:focus-visible, .button:focus-visible, .logout-button:focus-visible, .delete-button:focus-visible, .reimburse-button:focus-visible { outline: 3px solid rgba(94, 132, 95, .25); outline-offset: 2px; }
 .button { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border: 0; border-radius: 6px; cursor: pointer; font-size: 10px; font-weight: 650; transition: background .16s ease, transform .16s ease; }
 .button:hover { transform: translateY(-1px); }
 .button-dark { margin-top: 3px; background: #304b38; color: #fff; }
@@ -313,9 +313,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .expense-description { min-width: 0; }
 .expense-description h3 { overflow: hidden; margin: 0 0 4px; color: #3c433b; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .expense-description > span { color: #989d94; font-size: 9px; }
+.expense-status { display: inline-block; margin-left: 5px; padding: 2px 6px; border-radius: 10px; font-size: 8px; }
+.expense-status-pending { background: #f7f1e5; color: #92733d; }
+.expense-status-reimbursed { background: #edf4eb; color: #4f7757; }
 .expense-row time { color: #767e74; font-size: 10px; }
 .expense-amount { color: #3b463a; font-size: 11px; font-weight: 650; text-align: right; white-space: nowrap; }
-.delete-form { justify-self: end; margin: 0; }
+.expense-actions { display: flex; align-items: center; justify-self: end; gap: 4px; }
+.inline-action-form, .delete-form { margin: 0; }
+.reimburse-button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: #edf4eb; color: #4f7757; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.reimburse-button:hover { background: #dcebd8; color: #355d3d; }
+.reimburse-button svg { width: 15px; height: 15px; }
 .delete-button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #a5a89e; cursor: pointer; transition: border-color .15s ease, background .15s ease, color .15s ease; }
 .delete-button svg { width: 15px; height: 15px; }
 .delete-button:hover { border-color: #eeded8; background: #fff5f2; color: #a55649; }
@@ -441,7 +448,7 @@ button { -webkit-tap-highlight-color: transparent; }
     .expense-list-header span:nth-child(2) { display: none; }
     .expense-list-header span:nth-child(3) { grid-column: 2; }
     .expense-list-header span:last-child { grid-column: 3; }
-    .expense-row { grid-template-columns: 30px minmax(0, 1fr) 78px 28px; gap: 8px; min-height: 65px; padding: 10px 11px; }
+    .expense-row { grid-template-columns: 30px minmax(0, 1fr) 78px auto; gap: 8px; min-height: 65px; padding: 10px 11px; }
     .expense-type-icon { width: 28px; height: 28px; }
     .expense-row time { display: none; }
     .expense-amount { font-size: 10px; }
